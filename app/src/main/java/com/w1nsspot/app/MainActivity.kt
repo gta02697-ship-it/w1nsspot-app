@@ -6,7 +6,6 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.RecognizerIntent
 import android.view.Gravity
-import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -21,12 +20,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvStatus: TextView
     private lateinit var btnRecord: ImageButton
     private lateinit var btnSend: ImageButton
+    private lateinit var chipLogs: TextView
+    private lateinit var chipAction: TextView
     private lateinit var messagesContainer: LinearLayout
     private lateinit var scrollLog: ScrollView
 
     private val SERVER = "http://100.80.118.40:8080"
     private val handler = Handler(Looper.getMainLooper())
     private val rnd = Random()
+
+    private var logsEnabled = true
+    private var actionsEnabled = false
 
     private val fakeLogs = listOf(
         "[Orchestrator] задача #12 в работе",
@@ -55,11 +59,29 @@ class MainActivity : AppCompatActivity() {
         tvStatus = findViewById(R.id.tvStatus)
         btnRecord = findViewById(R.id.btnRecord)
         btnSend = findViewById(R.id.btnSend)
+        chipLogs = findViewById(R.id.chipLogs)
+        chipAction = findViewById(R.id.chipAction)
         messagesContainer = findViewById(R.id.messagesContainer)
         scrollLog = findViewById(R.id.scrollLog)
 
         btnRecord.setOnClickListener { startListening() }
         btnSend.setOnClickListener { sendTask() }
+
+        chipLogs.setOnClickListener {
+            logsEnabled = !logsEnabled
+            chipLogs.background = ContextCompat.getDrawable(
+                this, if (logsEnabled) R.drawable.bg_chip_active else R.drawable.bg_chip
+            )
+            chipLogs.setTextColor(if (logsEnabled) 0xFF6FA0FF.toInt() else 0xFFD8D8DF.toInt())
+        }
+
+        chipAction.setOnClickListener {
+            actionsEnabled = !actionsEnabled
+            chipAction.background = ContextCompat.getDrawable(
+                this, if (actionsEnabled) R.drawable.bg_chip_active else R.drawable.bg_chip
+            )
+            chipAction.setTextColor(if (actionsEnabled) 0xFF6FA0FF.toInt() else 0xFFD8D8DF.toInt())
+        }
 
         startFakeLogs()
         pollStatus()
@@ -96,8 +118,10 @@ class MainActivity : AppCompatActivity() {
     private fun startFakeLogs() {
         thread {
             while (true) {
-                val line = fakeLogs[rnd.nextInt(fakeLogs.size)]
-                handler.post { addMessage(line, false) }
+                if (logsEnabled) {
+                    val line = fakeLogs[rnd.nextInt(fakeLogs.size)]
+                    handler.post { addMessage(line, false) }
+                }
                 Thread.sleep(1400)
             }
         }
