@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.W1nsspot" parent="Theme.MaterialComponents.DayNight.DarkActionBar">
+        <item name="colorPrimary">#FF6A00</item>
+        <item name="colorPrimaryDark">#080604</item>
+        <item name="colorAccent">#FFD05B</item>
+    </style>
+</resources>
