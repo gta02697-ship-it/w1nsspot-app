@@ -5,11 +5,10 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognizerIntent
+import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
-import androidx.drawerlayout.widget.DrawerLayout
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import androidx.core.content.ContextCompat
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Random
@@ -19,11 +18,9 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var etTask: EditText
     private lateinit var tvStatus: TextView
-    private lateinit var tvLog: TextView
-    private lateinit var btnRecord: Button
-    private lateinit var btnStop: Button
-    private lateinit var btnSend: Button
-    private lateinit var drawer: DrawerLayout
+    private lateinit var btnRecord: ImageButton
+    private lateinit var btnSend: ImageButton
+    private lateinit var messagesContainer: LinearLayout
     private lateinit var scrollLog: ScrollView
 
     private val SERVER = "http://100.80.118.40:8080"
@@ -41,20 +38,12 @@ class MainActivity : AppCompatActivity() {
         "[Worker B] пишу devkit.cpp...",
         "[Worker B] LittleFS + WebServer",
         "[Orchestrator] milestone 1/3 готов",
-        "[Explorer] проверяю data/index.html",
         "[Worker C] пишу роутер...",
         "[Critic] смотрю diff...",
-        "[Orchestrator] задача #13 в очереди",
         "[Worker A] компилирую...",
         "[Worker A] прошивка готова",
         "[Critic] прошиваю M5Stick...",
-        "[Critic] ONLINE",
-        "[Orchestrator] ждём ответа от ноутбука 3",
-        "[Worker B] читаю flash_addresses.md",
-        "[Worker B] 0x310000 — LittleFS",
-        "[Explorer] ищу зависимости...",
-        "[Critic] ревью пройдено",
-        "[Orchestrator] передаю задачу ноутбуку 5"
+        "[Critic] ONLINE"
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,52 +52,51 @@ class MainActivity : AppCompatActivity() {
 
         etTask = findViewById(R.id.etTask)
         tvStatus = findViewById(R.id.tvStatus)
-        tvLog = findViewById(R.id.tvLog)
         btnRecord = findViewById(R.id.btnRecord)
-        btnStop = findViewById(R.id.btnStop)
         btnSend = findViewById(R.id.btnSend)
-        drawer = findViewById(R.id.drawerLayout)
+        messagesContainer = findViewById(R.id.messagesContainer)
         scrollLog = findViewById(R.id.scrollLog)
 
-        val btnMenu = findViewById<ImageButton>(R.id.btnMenu)
-        btnMenu.setOnClickListener { drawer.openDrawer(findViewById(R.id.drawerPanel)) }
-
         btnRecord.setOnClickListener { startListening() }
-        btnStop.setOnClickListener {
-            btnRecord.isEnabled = true
-            btnStop.isEnabled = false
-            tvStatus.text = "Статус: остановлено"
-        }
         btnSend.setOnClickListener { sendTask() }
-
-        findViewById<Button>(R.id.btnMenuStatus).setOnClickListener {
-            drawer.closeDrawers()
-            tvStatus.text = "Статус: сервер недоступен"
-        }
-        findViewById<Button>(R.id.btnMenuLogs).setOnClickListener {
-            drawer.closeDrawers()
-        }
-        findViewById<Button>(R.id.btnMenuSettings).setOnClickListener {
-            drawer.closeDrawers()
-        }
-        findViewById<Button>(R.id.btnMenuAbout).setOnClickListener {
-            drawer.closeDrawers()
-            tvStatus.text = "Статус: W1NSSPOT v1.0"
-        }
 
         startFakeLogs()
         pollStatus()
+    }
+
+    private fun addMessage(text: String, isUser: Boolean) {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 8; bottomMargin = 8 }
+            gravity = if (isUser) android.view.Gravity.END else android.view.Gravity.START
+        }
+
+        val bubble = TextView(this).apply {
+            text = text
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(this@MainActivity, android.R.color.white))
+            setPadding(28, 20, 28, 20)
+            background = ContextCompat.getDrawable(
+                this@MainActivity,
+                if (isUser) R.drawable.bg_bubble_user else R.drawable.bg_bubble_ai
+            )
+            maxWidth = (resources.displayMetrics.widthPixels * 0.78).toInt()
+        }
+
+        container.addView(bubble)
+        messagesContainer.addView(container)
+        scrollLog.post { scrollLog.fullScroll(ScrollView.FOCUS_DOWN) }
     }
 
     private fun startFakeLogs() {
         thread {
             while (true) {
                 val line = fakeLogs[rnd.nextInt(fakeLogs.size)]
-                handler.post {
-                    tvLog.append("$line\n")
-                    scrollLog.post { scrollLog.fullScroll(ScrollView.FOCUS_DOWN) }
-                }
-                Thread.sleep(1200)
+                handler.post { addMessage(line, false) }
+                Thread.sleep(1400)
             }
         }
     }
@@ -121,11 +109,9 @@ class MainActivity : AppCompatActivity() {
         try {
             @Suppress("DEPRECATION")
             startActivityForResult(intent, 100)
-            btnRecord.isEnabled = false
-            btnStop.isEnabled = true
-            tvStatus.text = "Статус: слушаю..."
+            tvStatus.text = "listening..."
         } catch (e: Exception) {
-            tvStatus.text = "Ошибка: ${e.message}"
+            tvStatus.text = "error"
         }
     }
 
@@ -134,22 +120,18 @@ class MainActivity : AppCompatActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 100 && resultCode == RESULT_OK && data != null) {
             val results = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            if (!results.isNullOrEmpty()) {
-                etTask.setText(results[0])
-            }
+            if (!results.isNullOrEmpty()) etTask.setText(results[0])
         }
-        btnRecord.isEnabled = true
-        btnStop.isEnabled = false
-        tvStatus.text = "Статус: готово"
+        tvStatus.text = "online"
     }
 
     private fun sendTask() {
         val task = etTask.text.toString().trim()
-        if (task.isEmpty()) {
-            tvStatus.text = "Статус: пустая задача"
-            return
-        }
-        tvStatus.text = "Статус: отправка..."
+        if (task.isEmpty()) return
+        addMessage(task, true)
+        etTask.setText("")
+        tvStatus.text = "sending..."
+
         thread {
             try {
                 val url = URL("$SERVER/task")
@@ -158,17 +140,16 @@ class MainActivity : AppCompatActivity() {
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
                 conn.outputStream.use { it.write(task.toByteArray(Charsets.UTF_8)) }
-
                 val code = conn.responseCode
                 val response = conn.inputStream.bufferedReader().readText()
                 runOnUiThread {
-                    tvStatus.text = "Статус: HTTP $code"
-                    tvLog.append("> $task\n< $response\n")
+                    tvStatus.text = "HTTP $code"
+                    addMessage(response, false)
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    tvStatus.text = "Ошибка: ${e.message}"
-                    tvLog.append("! ${e.message}\n")
+                    tvStatus.text = "offline"
+                    addMessage("Сервер недоступен", false)
                 }
             }
         }
@@ -183,9 +164,9 @@ class MainActivity : AppCompatActivity() {
                     conn.connectTimeout = 2000
                     conn.readTimeout = 2000
                     val response = conn.inputStream.bufferedReader().readText()
-                    runOnUiThread { tvStatus.text = "Статус: $response" }
+                    runOnUiThread { tvStatus.text = "online" }
                 } catch (_: Exception) {
-                    runOnUiThread { tvStatus.text = "Статус: сервер недоступен" }
+                    runOnUiThread { tvStatus.text = "offline" }
                 }
                 Thread.sleep(5000)
             }
