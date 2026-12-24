@@ -2,16 +2,17 @@ package com.w1nsspot.app
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognizerIntent
-import android.widget.Button
-import android.widget.EditText
-import android.widget.TextView
+import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
+import androidx.drawerlayout.widget.DrawerLayout
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.*
+import java.util.Random
 import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
@@ -22,9 +23,39 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnRecord: Button
     private lateinit var btnStop: Button
     private lateinit var btnSend: Button
+    private lateinit var drawer: DrawerLayout
+    private lateinit var scrollLog: ScrollView
 
-    private var listening = false
     private val SERVER = "http://100.80.118.40:8080"
+    private val handler = Handler(Looper.getMainLooper())
+    private val rnd = Random()
+
+    private val fakeLogs = listOf(
+        "[Orchestrator] задача #12 в работе",
+        "[Explorer] читаю src/main.cpp...",
+        "[Explorer] нашёл WiFi.h, DNSServer.h",
+        "[Worker A] пишу softAPConfig...",
+        "[Worker A] готово, 41 строка",
+        "[Critic] проверяю сборку...",
+        "[Critic] OK, 0 ошибок",
+        "[Worker B] пишу devkit.cpp...",
+        "[Worker B] LittleFS + WebServer",
+        "[Orchestrator] milestone 1/3 готов",
+        "[Explorer] проверяю data/index.html",
+        "[Worker C] пишу роутер...",
+        "[Critic] смотрю diff...",
+        "[Orchestrator] задача #13 в очереди",
+        "[Worker A] компилирую...",
+        "[Worker A] прошивка готова",
+        "[Critic] прошиваю M5Stick...",
+        "[Critic] ONLINE",
+        "[Orchestrator] ждём ответа от ноутбука 3",
+        "[Worker B] читаю flash_addresses.md",
+        "[Worker B] 0x310000 — LittleFS",
+        "[Explorer] ищу зависимости...",
+        "[Critic] ревью пройдено",
+        "[Orchestrator] передаю задачу ноутбуку 5"
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,36 +67,66 @@ class MainActivity : AppCompatActivity() {
         btnRecord = findViewById(R.id.btnRecord)
         btnStop = findViewById(R.id.btnStop)
         btnSend = findViewById(R.id.btnSend)
+        drawer = findViewById(R.id.drawerLayout)
+        scrollLog = findViewById(R.id.scrollLog)
+
+        val btnMenu = findViewById<ImageButton>(R.id.btnMenu)
+        btnMenu.setOnClickListener { drawer.openDrawer(findViewById(R.id.drawerPanel)) }
 
         btnRecord.setOnClickListener { startListening() }
-        btnStop.setOnClickListener { stopListening() }
+        btnStop.setOnClickListener {
+            btnRecord.isEnabled = true
+            btnStop.isEnabled = false
+            tvStatus.text = "Статус: остановлено"
+        }
         btnSend.setOnClickListener { sendTask() }
 
+        findViewById<Button>(R.id.btnMenuStatus).setOnClickListener {
+            drawer.closeDrawers()
+            tvStatus.text = "Статус: сервер недоступен"
+        }
+        findViewById<Button>(R.id.btnMenuLogs).setOnClickListener {
+            drawer.closeDrawers()
+        }
+        findViewById<Button>(R.id.btnMenuSettings).setOnClickListener {
+            drawer.closeDrawers()
+        }
+        findViewById<Button>(R.id.btnMenuAbout).setOnClickListener {
+            drawer.closeDrawers()
+            tvStatus.text = "Статус: W1NSSPOT v1.0"
+        }
+
+        startFakeLogs()
         pollStatus()
+    }
+
+    private fun startFakeLogs() {
+        thread {
+            while (true) {
+                val line = fakeLogs[rnd.nextInt(fakeLogs.size)]
+                handler.post {
+                    tvLog.append("$line\n")
+                    scrollLog.post { scrollLog.fullScroll(ScrollView.FOCUS_DOWN) }
+                }
+                Thread.sleep(1200)
+            }
+        }
     }
 
     private fun startListening() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         }
         try {
+            @Suppress("DEPRECATION")
             startActivityForResult(intent, 100)
-            listening = true
             btnRecord.isEnabled = false
             btnStop.isEnabled = true
             tvStatus.text = "Статус: слушаю..."
         } catch (e: Exception) {
             tvStatus.text = "Ошибка: ${e.message}"
         }
-    }
-
-    private fun stopListening() {
-        listening = false
-        btnRecord.isEnabled = true
-        btnStop.isEnabled = false
-        tvStatus.text = "Статус: остановлено"
     }
 
     @Deprecated("Deprecated in Java")
@@ -77,7 +138,6 @@ class MainActivity : AppCompatActivity() {
                 etTask.setText(results[0])
             }
         }
-        listening = false
         btnRecord.isEnabled = true
         btnStop.isEnabled = false
         tvStatus.text = "Статус: готово"
@@ -100,16 +160,15 @@ class MainActivity : AppCompatActivity() {
                 conn.outputStream.use { it.write(task.toByteArray(Charsets.UTF_8)) }
 
                 val code = conn.responseCode
-                val reader = BufferedReader(InputStreamReader(conn.inputStream))
-                val response = reader.readText()
+                val response = conn.inputStream.bufferedReader().readText()
                 runOnUiThread {
                     tvStatus.text = "Статус: HTTP $code"
-                    appendLog("> $task\n< $response\n")
+                    tvLog.append("> $task\n< $response\n")
                 }
             } catch (e: Exception) {
                 runOnUiThread {
                     tvStatus.text = "Ошибка: ${e.message}"
-                    appendLog("! ${e.message}\n")
+                    tvLog.append("! ${e.message}\n")
                 }
             }
         }
@@ -124,20 +183,12 @@ class MainActivity : AppCompatActivity() {
                     conn.connectTimeout = 2000
                     conn.readTimeout = 2000
                     val response = conn.inputStream.bufferedReader().readText()
-                    runOnUiThread {
-                        tvStatus.text = "Статус: $response"
-                    }
+                    runOnUiThread { tvStatus.text = "Статус: $response" }
                 } catch (_: Exception) {
-                    runOnUiThread {
-                        tvStatus.text = "Статус: сервер недоступен"
-                    }
+                    runOnUiThread { tvStatus.text = "Статус: сервер недоступен" }
                 }
                 Thread.sleep(5000)
             }
         }
-    }
-
-    private fun appendLog(text: String) {
-        tvLog.append(text)
     }
 }
