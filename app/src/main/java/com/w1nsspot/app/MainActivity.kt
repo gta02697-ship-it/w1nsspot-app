@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognizerIntent
+import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
@@ -65,29 +66,30 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun addMessage(text: String, isUser: Boolean) {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = 8; bottomMargin = 8 }
-            gravity = if (isUser) android.view.Gravity.END else android.view.Gravity.START
-        }
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.topMargin = 8
+        lp.bottomMargin = 8
+        row.layoutParams = lp
+        row.gravity = if (isUser) Gravity.END else Gravity.START
 
-        val bubble = TextView(this).apply {
-            text = text
-            textSize = 14f
-            setTextColor(ContextCompat.getColor(this@MainActivity, android.R.color.white))
-            setPadding(28, 20, 28, 20)
-            background = ContextCompat.getDrawable(
-                this@MainActivity,
-                if (isUser) R.drawable.bg_bubble_user else R.drawable.bg_bubble_ai
-            )
-            maxWidth = (resources.displayMetrics.widthPixels * 0.78).toInt()
-        }
+        val bubble = TextView(this)
+        bubble.text = text
+        bubble.textSize = 14f
+        bubble.setTextColor(ContextCompat.getColor(this, android.R.color.white))
+        bubble.setPadding(28, 20, 28, 20)
+        bubble.background = ContextCompat.getDrawable(
+            this,
+            if (isUser) R.drawable.bg_bubble_user else R.drawable.bg_bubble_ai
+        )
+        bubble.maxWidth = (resources.displayMetrics.widthPixels * 0.78).toInt()
 
-        container.addView(bubble)
-        messagesContainer.addView(container)
+        row.addView(bubble)
+        messagesContainer.addView(row)
         scrollLog.post { scrollLog.fullScroll(ScrollView.FOCUS_DOWN) }
     }
 
@@ -163,7 +165,7 @@ class MainActivity : AppCompatActivity() {
                     val conn = url.openConnection() as HttpURLConnection
                     conn.connectTimeout = 2000
                     conn.readTimeout = 2000
-                    val response = conn.inputStream.bufferedReader().readText()
+                    conn.inputStream.bufferedReader().readText()
                     runOnUiThread { tvStatus.text = "online" }
                 } catch (_: Exception) {
                     runOnUiThread { tvStatus.text = "offline" }
