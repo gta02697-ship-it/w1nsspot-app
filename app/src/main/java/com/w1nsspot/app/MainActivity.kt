@@ -28,6 +28,8 @@ class MainActivity : AppCompatActivity() {
     private val SERVER = "http://100.80.118.40:8080"
     private val handler = Handler(Looper.getMainLooper())
     private val rnd = Random()
+    @Volatile private var fakeLogThread: Thread? = null
+    @Volatile private var statusThread: Thread? = null
 
     private var logsEnabled = true
     private var actionsEnabled = false
@@ -116,13 +118,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startFakeLogs() {
-        thread {
-            while (true) {
+        fakeLogThread = thread(name = "w1nsspot-demo-logs") {
+            while (!Thread.currentThread().isInterrupted) {
                 if (logsEnabled) {
                     val line = fakeLogs[rnd.nextInt(fakeLogs.size)]
                     handler.post { addMessage(line, false) }
                 }
-                Thread.sleep(1400)
+                try {
+                    Thread.sleep(1400)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                }
             }
         }
     }
@@ -163,11 +169,15 @@ class MainActivity : AppCompatActivity() {
                 val url = URL("$SERVER/task")
                 val conn = url.openConnection() as HttpURLConnection
                 conn.requestMethod = "POST"
+                conn.connectTimeout = 5000
+                conn.readTimeout = 10000
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
                 conn.outputStream.use { it.write(task.toByteArray(Charsets.UTF_8)) }
                 val code = conn.responseCode
-                val response = conn.inputStream.bufferedReader().readText()
+                val responseStream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val response = responseStream?.bufferedReader()?.use { it.readText() } ?: "HTTP $code"
+                conn.disconnect()
                 runOnUiThread {
                     tvStatus.text = "HTTP $code"
                     addMessage(response, false)
@@ -182,20 +192,32 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun pollStatus() {
-        thread {
-            while (true) {
+        statusThread = thread(name = "w1nsspot-status-poll") {
+            while (!Thread.currentThread().isInterrupted) {
                 try {
                     val url = URL("$SERVER/status")
                     val conn = url.openConnection() as HttpURLConnection
                     conn.connectTimeout = 2000
                     conn.readTimeout = 2000
-                    conn.inputStream.bufferedReader().readText()
-                    runOnUiThread { tvStatus.text = "online" }
+                    val code = conn.responseCode
+                    conn.disconnect()
+                    runOnUiThread { tvStatus.text = if (code in 200..299) "online" else "HTTP $code" }
                 } catch (_: Exception) {
                     runOnUiThread { tvStatus.text = "offline" }
                 }
-                Thread.sleep(5000)
+                try {
+                    Thread.sleep(5000)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                }
             }
         }
+    }
+
+    override fun onDestroy() {
+        fakeLogThread?.interrupt()
+        statusThread?.interrupt()
+        handler.removeCallbacksAndMessages(null)
+        super.onDestroy()
     }
 }
