@@ -1,4 +1,4 @@
-name: Build APK
+name: Build APKs
 
 on:
   push:
@@ -10,23 +10,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-
     - name: Set up JDK 17
       uses: actions/setup-java@v4
       with:
         distribution: 'temurin'
         java-version: '17'
-
     - name: Setup Gradle 8.8
       uses: gradle/actions/setup-gradle@v3
       with:
         gradle-version: 8.8
-
-    - name: Build Debug APK
+    - name: Build both APKs
       run: gradle assembleDebug --no-daemon
-
-    - name: Upload APK
+    - name: Upload W1NSSPOT and CPF906 boot agent APKs
       uses: actions/upload-artifact@v4
       with:
-        name: w1nsspot-app
-        path: app/build/outputs/apk/debug/app-debug.apk
+        name: w1nsspot-and-cpf906-bootagent
+        path: |
+          app/build/outputs/apk/debug/app-debug.apk
+          bootagent/build/outputs/apk/debug/bootagent-debug.apk
