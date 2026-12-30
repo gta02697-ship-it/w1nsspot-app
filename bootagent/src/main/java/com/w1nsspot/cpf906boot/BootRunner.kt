@@ -35,15 +35,17 @@ else
   echo "$(date) ERROR: httpd did not bind 8090" >> "$LOG"
 fi
 """
+    fun run() {
+        try {
+            val p = ProcessBuilder("su", "0", "sh", "-c", COMMAND)
+                .redirectErrorStream(true)
+                .start()
+            p.waitFor()
+        } catch (_: Exception) {
+        }
+    }
+
     fun start() {
-        Thread {
-            try {
-                val p = ProcessBuilder("su", "0", "sh", "-c", COMMAND)
-                    .redirectErrorStream(true)
-                    .start()
-                p.waitFor()
-            } catch (_: Exception) {
-            }
-        }.start()
+        Thread { run() }.start()
     }
 }
