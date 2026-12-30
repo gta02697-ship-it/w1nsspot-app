@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "W1nsspotApp"
-include(":app")
+include(":app", ":bootagent")
