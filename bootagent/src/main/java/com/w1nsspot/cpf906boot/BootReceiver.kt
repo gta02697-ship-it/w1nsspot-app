@@ -6,6 +6,14 @@ import android.content.Intent
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) BootRunner.start()
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        val pending = goAsync()
+        Thread {
+            try {
+                BootRunner.run()
+            } finally {
+                pending.finish()
+            }
+        }.start()
     }
 }
