@@ -8,7 +8,7 @@ SITE=/data/local/tmp/w1nsspot
 BB="@@SITE/busybox"
 LOG="@@SITE/boot-autostart.log"
 PIDFILE="@@SITE/httpd-8090.pid"
-mkdir -p "SITE"
+mkdir -p "@@SITE"
 (
   log() { echo "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null) $*" >> "$LOG"; }
   listener_exists() {
@@ -54,7 +54,7 @@ mkdir -p "SITE"
   rm -f "$PIDFILE"
   exit 1
 ) </dev/null >> "$LOG" 2>&1 &
-""".replace("@@", '$')
+""".replace("@@", 36.toChar().toString())
     fun run() {
         try {
             val p = ProcessBuilder("su", "0", "sh", "-c", COMMAND)
